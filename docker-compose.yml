@@ -1,0 +1,69 @@
+services:
+  db:
+    image: postgres:14
+    environment:
+      # Los valores reales viven en .env (gitignored, no se comitea) --
+      # docker compose lo lee solo si esta en el mismo directorio que este
+      # archivo. .env.example documenta que variables hacen falta.
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: b2chat_orders
+    ports:
+      # 5433 en el host (no 5432): la Postgres local de la maquina ya
+      # usa el 5432 -- el puerto interno del contenedor sigue siendo
+      # 5432, que es el unico que le importa a la comunicacion entre
+      # contenedores (app -> db). Este mapeo solo sirve para conectarse
+      # desde afuera de Docker (ej. psql/DBeaver en el host).
+      - "5433:5432"
+    volumes:
+      - b2chat_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # ${...} se resuelve del lado del host al parsear este archivo,
+      # antes de mandarle el comando al contenedor -- por eso puede usar
+      # las mismas variables de .env aunque corra "dentro" de db.
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d b2chat_orders"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      # 6380 en el host (no 6379): mismo criterio que el 5433 de "db" --
+      # un Redis local para mvn test/spring-boot:run ocuparia el 6379 de
+      # siempre. El puerto interno del contenedor sigue siendo 6379, que
+      # es el unico que importa para app -> redis.
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  b2chat_orders_app:
+    build: .
+    ports:
+      - "9092:9092"
+    environment:
+      # "db"/"redis" son los nombres de los servicios de arriba -- Docker
+      # Compose los resuelve como hostname dentro de la red interna que
+      # arma solo. NUNCA "localhost": desde adentro del contenedor de la
+      # app, localhost es el propio contenedor, no el de Postgres/Redis.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/b2chat_orders
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      APP_JWT_SECRET: ${APP_JWT_SECRET}
+    depends_on:
+      db:
+        # No alcanza con "el contenedor arranco" -- Postgres tarda un
+        # poco mas en aceptar conexiones despues de arrancar. Con
+        # service_healthy, la app espera al healthcheck de arriba antes
+        # de intentar conectarse.
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  b2chat_postgres_data:

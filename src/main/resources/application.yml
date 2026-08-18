@@ -1,0 +1,39 @@
+server:
+  port: 9092
+
+spring:
+  application:
+    name: b2chat-orders
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/b2chat_orders
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  data:
+    redis:
+      # ${...} permite sobreescribirlo con REDIS_HOST/REDIS_PORT sin
+      # tocar este archivo -- mismo patron que datasource/jwt-secret
+      # para Docker (ver docker-compose.yml).
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+logging:
+  level:
+    com.santi.b2chat: DEBUG
+
+app:
+  security:
+    # HS256 exige minimo 256 bits (32 bytes/caracteres).
+    jwt-secret: ${APP_JWT_SECRET}
+    jwt-expiration-minutes: 60
